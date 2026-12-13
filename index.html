@@ -8,8 +8,8 @@
 <style>
 :root{--bg:#000;--c:#4fd8f0;--c2:#9ee9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--c2);font-family:'Rajdhani',system-ui,sans-serif}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
-svg.r{width:min(78vw,340px);height:auto;cursor:pointer;overflow:visible}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
+svg.r{width:min(72vw,320px);height:auto;cursor:pointer;overflow:visible}
 .spin{transform-origin:200px 200px;animation:spin 24s linear infinite}
 .spin2{transform-origin:200px 200px;animation:spin 14s linear infinite reverse}
 .spin3{transform-origin:200px 200px;animation:spin 40s linear infinite}
@@ -25,11 +25,13 @@ h1{margin:0;font-weight:600;font-size:44px;letter-spacing:.35em;padding-left:.35
 .mic{width:60px;height:60px;border-radius:50%;border:1.5px solid var(--c);background:rgba(79,216,240,.06);display:grid;place-items:center;cursor:pointer;transition:box-shadow .3s,background .3s}
 .listening .mic{background:rgba(79,216,240,.22);box-shadow:0 0 24px rgba(79,216,240,.6)}
 .mic svg{width:24px;height:24px;stroke:var(--c);fill:none;stroke-width:1.8;stroke-linecap:round}
-.txt{min-height:48px;max-width:88vw;padding:0 8px;text-align:center;font-size:19px;letter-spacing:.04em;color:var(--c2);opacity:.85}
+.txt{min-height:48px;max-height:22vh;overflow:auto;max-width:88vw;padding:0 8px;text-align:center;font-size:19px;letter-spacing:.04em;color:var(--c2);opacity:.85}
+.gear{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(79,216,240,.35);background:none;color:var(--c);font-size:20px;opacity:.6;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.spin,.spin2,.spin3,.core{animation:none}}
 </style>
 </head>
 <body id="app">
+<button class="gear" id="gear" aria-label="Settings">⚙</button>
 <svg class="r" id="reactor" viewBox="0 0 400 400" aria-label="Arc reactor">
   <defs>
     <radialGradient id="g" cx="50%" cy="50%" r="50%">
@@ -60,10 +62,47 @@ h1{margin:0;font-weight:600;font-size:44px;letter-spacing:.35em;padding-left:.35
   <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
 </div>
 <script>
-const app=document.getElementById('app'),wave=document.getElementById('wave');
+const app=document.getElementById('app'),wave=document.getElementById('wave'),txt=document.getElementById('txt');
 const N=33,bars=[];
 for(let i=0;i<N;i++){const b=document.createElement('i');wave.appendChild(b);bars.push(b)}
-const txt=document.getElementById('txt');
+
+const SYS='You are Jarvis, a calm, witty, helpful personal AI assistant. You are spoken aloud, so reply in one to three short sentences of plain text. No markdown, no lists, no emojis.';
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null}
+let key=ls('jk')||'',model=ls('jm')||'gemini-3.6-flash';
+const hist=[];
+
+function settings(){
+  const k=prompt('Paste your Gemini API key',key);
+  if(k===null)return;
+  key=k.trim();ls('jk',key);
+  const m=prompt('Model name',model);
+  if(m&&m.trim()){model=m.trim();ls('jm',model)}
+  txt.textContent='Saved. Tap to talk.';
+}
+
+async function ask(text){
+  if(!key){txt.textContent='Tap ⚙ to add your Gemini key.';return}
+  txt.textContent='Thinking…';
+  hist.push({role:'user',parts:[{text}]});
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:hist.slice(-20)})
+    });
+    if(!r.ok){
+      hist.pop();const c=r.status;
+      txt.textContent=c===429?'Rate limit reached. Wait a minute and try again.':(c===400||c===403)?'The key looks wrong. Tap ⚙ to fix it.':c===404?'Model not found. Tap ⚙ and try gemini-3.5-flash-lite.':'Server error ('+c+'). Try again.';
+      return;
+    }
+    const d=await r.json();
+    let a=(((d.candidates||[])[0]||{}).content||{}).parts;
+    a=(a||[]).map(p=>p.text||'').join('').replace(/[*#_`]/g,'').trim()||'I have nothing to say.';
+    hist.push({role:'model',parts:[{text:a}]});
+    txt.textContent=a;say(a);
+  }catch(e){hist.pop();txt.textContent='No connection. Check your internet.'}
+}
+
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,on=false,speaking=false;
 function setActive(v){on=v;app.classList.toggle('listening',v)}
@@ -75,11 +114,6 @@ function say(text){
   u.onend=u.onerror=()=>{speaking=false;app.classList.remove('listening')};
   speechSynthesis.speak(u);
 }
-function reply(heard){
-  const r='You said: '+heard;
-  txt.textContent=r;
-  say(r);
-}
 function toggle(){
   if(speaking){speechSynthesis.cancel();return}
   if(on){rec&&rec.stop();return}
@@ -89,11 +123,13 @@ function toggle(){
   rec.onstart=()=>{setActive(true);txt.textContent='Listening…'};
   rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++){s+=e.results[i][0].transcript;if(e.results[i].isFinal)final=s}txt.textContent=s};
   rec.onerror=e=>{txt.textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Microphone blocked. Allow mic access and try again.':'Didn’t catch that. Tap and try again.'};
-  rec.onend=()=>{setActive(false);if(final)reply(final)};
+  rec.onend=()=>{setActive(false);if(final)ask(final)};
   try{rec.start()}catch(err){txt.textContent='Couldn’t start the mic. Try again.'}
 }
 document.getElementById('reactor').onclick=toggle;
 document.getElementById('mic').onclick=toggle;
+document.getElementById('gear').onclick=settings;
+
 let t=0;
 setInterval(()=>{
   t+=.35;
@@ -105,111 +141,4 @@ setInterval(()=>{
 },110);
 </script>
 </body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>JARVIS</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#000;--c:#4fd8f0;--c2:#9ee9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--c2);font-family:'Rajdhani',system-ui,sans-serif}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
-svg.r{width:min(78vw,340px);height:auto;cursor:pointer;overflow:visible}
-.spin{transform-origin:200px 200px;animation:spin 24s linear infinite}
-.spin2{transform-origin:200px 200px;animation:spin 14s linear infinite reverse}
-.spin3{transform-origin:200px 200px;animation:spin 40s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.core{transform-origin:200px 200px;animation:pulse 3s ease-in-out infinite}
-@keyframes pulse{0%,100%{opacity:.8;transform:scale(1)}50%{opacity:1;transform:scale(1.07)}}
-.listening .core{animation-duration:1s}
-.listening .spin{animation-duration:8s}
-.listening .spin2{animation-duration:5s}
-h1{margin:0;font-weight:600;font-size:44px;letter-spacing:.35em;padding-left:.35em;color:var(--c2);text-shadow:0 0 18px rgba(79,216,240,.45)}
-.wave{display:flex;align-items:center;gap:3px;height:60px}
-.wave i{display:block;width:3px;height:4px;border-radius:2px;background:var(--c);opacity:.7;transition:height .12s}
-.mic{width:60px;height:60px;border-radius:50%;border:1.5px solid var(--c);background:rgba(79,216,240,.06);display:grid;place-items:center;cursor:pointer;transition:box-shadow .3s,background .3s}
-.listening .mic{background:rgba(79,216,240,.22);box-shadow:0 0 24px rgba(79,216,240,.6)}
-.mic svg{width:24px;height:24px;stroke:var(--c);fill:none;stroke-width:1.8;stroke-linecap:round}
-.txt{min-height:48px;max-width:88vw;padding:0 8px;text-align:center;font-size:19px;letter-spacing:.04em;color:var(--c2);opacity:.85}
-@media (prefers-reduced-motion:reduce){.spin,.spin2,.spin3,.core{animation:none}}
-</style>
-</head>
-<body id="app">
-<svg class="r" id="reactor" viewBox="0 0 400 400" aria-label="Arc reactor">
-  <defs>
-    <radialGradient id="g" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#7fe9ff"/>
-      <stop offset=".6" stop-color="#1fb6d6" stop-opacity=".6"/><stop offset="1" stop-color="#1fb6d6" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <g class="spin3" fill="none" stroke="#4fd8f0" stroke-width="2" opacity=".75">
-    <circle cx="200" cy="200" r="190" stroke-dasharray="180 90 40 90 220 60"/>
-  </g>
-  <g class="spin" fill="none" stroke="#4fd8f0" stroke-width="3" opacity=".9">
-    <circle cx="200" cy="200" r="150" stroke-dasharray="120 40 12 40"/>
-  </g>
-  <g class="spin2" fill="none" stroke="#9ee9f7" stroke-width="1.5" opacity=".8">
-    <circle cx="200" cy="200" r="118" stroke-dasharray="3 7"/>
-  </g>
-  <circle cx="200" cy="200" r="88" fill="none" stroke="#4fd8f0" stroke-width="2" opacity=".6"/>
-  <circle cx="200" cy="200" r="66" fill="#02161c" stroke="#9ee9f7" stroke-width="2"/>
-  <g class="core">
-    <circle cx="200" cy="200" r="90" fill="url(#g)"/>
-    <circle cx="200" cy="200" r="30" fill="#c9f6ff"/>
-  </g>
-</svg>
-<h1>JARVIS</h1>
-<div class="wave" id="wave"></div>
-<div class="txt" id="txt">Tap to talk</div>
-<div class="mic" id="mic" role="button" aria-label="Toggle listening">
-  <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-</div>
-<script>
-const app=document.getElementById('app'),wave=document.getElementById('wave');
-const N=33,bars=[];
-for(let i=0;i<N;i++){const b=document.createElement('i');wave.appendChild(b);bars.push(b)}
-const txt=document.getElementById('txt');
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,on=false,speaking=false;
-function setActive(v){on=v;app.classList.toggle('listening',v)}
-function say(text){
-  if(!('speechSynthesis' in window))return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);
-  u.onstart=()=>{speaking=true;app.classList.add('listening')};
-  u.onend=u.onerror=()=>{speaking=false;app.classList.remove('listening')};
-  speechSynthesis.speak(u);
-}
-function reply(heard){
-  const r='You said: '+heard;
-  txt.textContent=r;
-  say(r);
-}
-function toggle(){
-  if(speaking){speechSynthesis.cancel();return}
-  if(on){rec&&rec.stop();return}
-  if(!SR){txt.textContent='Voice input isn’t supported in this browser. Try Chrome.';return}
-  rec=new SR();rec.lang='en-US';rec.interimResults=true;
-  let final='';
-  rec.onstart=()=>{setActive(true);txt.textContent='Listening…'};
-  rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++){s+=e.results[i][0].transcript;if(e.results[i].isFinal)final=s}txt.textContent=s};
-  rec.onerror=e=>{txt.textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Microphone blocked. Allow mic access and try again.':'Didn’t catch that. Tap and try again.'};
-  rec.onend=()=>{setActive(false);if(final)reply(final)};
-  try{rec.start()}catch(err){txt.textContent='Couldn’t start the mic. Try again.'}
-}
-document.getElementById('reactor').onclick=toggle;
-document.getElementById('mic').onclick=toggle;
-let t=0;
-setInterval(()=>{
-  t+=.35;
-  bars.forEach((b,i)=>{
-    const env=Math.exp(-Math.pow((i-N/2)/(N/3.2),2));
-    const amp=(on||speaking)?(.35+.65*Math.abs(Math.sin(t+i*.6)*Math.cos(t*.7+i*.3))+Math.random()*.25):.06+.04*Math.sin(t+i);
-    b.style.height=Math.max(3,56*env*Math.min(1,amp))+'px';
-  });
-},110);
-</script>
-</body>
-</html>
+    </html>
