@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <title>JARVIS</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#000;--c:#4fd8f0;--c2:#9ee9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -66,11 +69,38 @@ const app=document.getElementById('app'),wave=document.getElementById('wave'),tx
 const N=33,bars=[];
 for(let i=0;i<N;i++){const b=document.createElement('i');wave.appendChild(b);bars.push(b)}
 
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 const SYS='You are Jarvis, a calm, witty, helpful personal AI assistant. You are spoken aloud, so reply in one to three short sentences of plain text. No markdown, no lists, no emojis.';
 const API='https://generativelanguage.googleapis.com/v1beta/models';
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null}
+function load(k,d){try{const v=JSON.parse(ls(k));return Array.isArray(v)?v:d}catch(e){return d}}
 let key=ls('jk')||'',model=ls('jm')||'gemini-3.5-flash-lite';
-const hist=[];
+let facts=load('jf',[]);
+const hist=load('jh',[]);
+function save(){ls('jf',JSON.stringify(facts));ls('jh',JSON.stringify(hist.slice(-40)))}
+function sysText(){
+  return SYS+(facts.length?'\n\nFacts the user asked you to remember, in their own words (address them in second person):\n- '+facts.join('\n- '):'');
+}
+
+function local(t){
+  const s=t.trim().replace(/[.!?]+$/,'');
+  let m;
+  if(/^(please )?(forget|erase|clear) (everything|all|all of it|your memory|my memory|memory)$/i.test(s)){facts=[];hist.length=0;save();return 'Done. My memory is wiped clean.'}
+  if(m=s.match(/^(?:please )?forget (?:that )?(.+)$/i)){
+    const k=m[1].toLowerCase(),n=facts.length;
+    facts=facts.filter(f=>!f.toLowerCase().includes(k));save();
+    return facts.length<n?'Forgotten.':'I don’t have anything about that.';
+  }
+  if(m=s.match(/^(?:please )?remember (?:that )?(.+)$/i)){
+    facts.push(m[1]);if(facts.length>100)facts.shift();save();
+    return 'Got it. I will remember that.';
+  }
+  if(/^what (?:do you|can you) (?:remember|know) about me$|^what do you remember$/i.test(s)){
+    return facts.length?'Here is what I remember. '+facts.join('. ')+'.':'You haven’t asked me to remember anything yet.';
+  }
+  return null;
+}
 
 function settings(){
   const k=prompt('Paste your Gemini API key',key);
@@ -78,6 +108,10 @@ function settings(){
   key=k.trim();ls('jk',key);
   const m=prompt('Model name (leave as is if unsure)',model);
   if(m&&m.trim()){model=m.trim();ls('jm',model)}
+  if(confirm('Download a backup of Jarvis’s memory?')){
+    const b=new Blob([JSON.stringify({facts,hist},null,1)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='jarvis-memory.json';a.click();
+  }
   txt.textContent='Saved. Tap to talk.';
 }
 
@@ -88,7 +122,7 @@ function call(m){
     method:'POST',
     signal:ctrl.signal,
     headers:{'Content-Type':'application/json','x-goog-api-key':key},
-    body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:hist.slice(-20)})
+    body:JSON.stringify({systemInstruction:{parts:[{text:sysText()}]},contents:hist.slice(-20)})
   }).finally(()=>clearTimeout(timer));
 }
 
@@ -109,6 +143,8 @@ async function candidates(){
 }
 
 async function ask(text){
+  const l=local(text);
+  if(l){txt.textContent=l;say(l);return}
   if(!key){txt.textContent='Tap ⚙ to add your Gemini key.';return}
   txt.textContent='Thinking…';
   hist.push({role:'user',parts:[{text}]});
@@ -133,6 +169,7 @@ async function ask(text){
     let a=(((d.candidates||[])[0]||{}).content||{}).parts;
     a=(a||[]).map(p=>p.text||'').join('').replace(/[*#_`]/g,'').trim()||'I have nothing to say.';
     hist.push({role:'model',parts:[{text:a}]});
+    save();
     txt.textContent=a;say(a);
   }catch(e){
     hist.pop();
