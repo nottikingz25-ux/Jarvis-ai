@@ -11,8 +11,8 @@
 <style>
 :root{--bg:#000;--c:#4fd8f0;--c2:#9ee9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--c2);font-family:'Rajdhani',system-ui,sans-serif}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
-svg.r{width:min(72vw,320px);height:auto;cursor:pointer;overflow:visible}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
+svg.r{width:min(64vw,280px);height:auto;cursor:pointer;overflow:visible}
 .spin{transform-origin:200px 200px;animation:spin 24s linear infinite}
 .spin2{transform-origin:200px 200px;animation:spin 14s linear infinite reverse}
 .spin3{transform-origin:200px 200px;animation:spin 40s linear infinite}
@@ -22,18 +22,23 @@ svg.r{width:min(72vw,320px);height:auto;cursor:pointer;overflow:visible}
 .listening .core{animation-duration:1s}
 .listening .spin{animation-duration:8s}
 .listening .spin2{animation-duration:5s}
-h1{margin:0;font-weight:600;font-size:44px;letter-spacing:.35em;padding-left:.35em;color:var(--c2);text-shadow:0 0 18px rgba(79,216,240,.45)}
-.wave{display:flex;align-items:center;gap:3px;height:60px}
+h1{margin:0;font-weight:600;font-size:40px;letter-spacing:.35em;padding-left:.35em;color:var(--c2);text-shadow:0 0 18px rgba(79,216,240,.45)}
+.wave{display:flex;align-items:center;gap:3px;height:56px}
 .wave i{display:block;width:3px;height:4px;border-radius:2px;background:var(--c);opacity:.7;transition:height .12s}
 .mic{width:60px;height:60px;border-radius:50%;border:1.5px solid var(--c);background:rgba(79,216,240,.06);display:grid;place-items:center;cursor:pointer;transition:box-shadow .3s,background .3s}
 .listening .mic{background:rgba(79,216,240,.22);box-shadow:0 0 24px rgba(79,216,240,.6)}
 .mic svg{width:24px;height:24px;stroke:var(--c);fill:none;stroke-width:1.8;stroke-linecap:round}
-.txt{min-height:48px;max-height:22vh;overflow:auto;max-width:88vw;padding:0 8px;text-align:center;font-size:19px;letter-spacing:.04em;color:var(--c2);opacity:.85}
+.txt{min-height:44px;max-height:20vh;overflow:auto;max-width:88vw;padding:0 8px;text-align:center;font-size:19px;letter-spacing:.04em;color:var(--c2);opacity:.85}
+.act{display:inline-block;padding:12px 28px;border:1.5px solid var(--c);border-radius:28px;color:var(--c2);text-decoration:none;font-size:20px;letter-spacing:.06em;background:rgba(79,216,240,.12);box-shadow:0 0 18px rgba(79,216,240,.35)}
+.act[hidden]{display:none}
 .gear{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(79,216,240,.35);background:none;color:var(--c);font-size:20px;opacity:.6;cursor:pointer}
+.wakeb{right:auto;left:14px;font-size:11px;letter-spacing:.04em;font-family:inherit;font-weight:600}
+.wakeb.on{opacity:1;background:rgba(79,216,240,.22);box-shadow:0 0 16px rgba(79,216,240,.7)}
 @media (prefers-reduced-motion:reduce){.spin,.spin2,.spin3,.core{animation:none}}
 </style>
 </head>
 <body id="app">
+<button class="gear wakeb" id="wake" aria-label="Hey Jarvis mode">HEY</button>
 <button class="gear" id="gear" aria-label="Settings">⚙</button>
 <svg class="r" id="reactor" viewBox="0 0 400 400" aria-label="Arc reactor">
   <defs>
@@ -61,11 +66,12 @@ h1{margin:0;font-weight:600;font-size:44px;letter-spacing:.35em;padding-left:.35
 <h1>JARVIS</h1>
 <div class="wave" id="wave"></div>
 <div class="txt" id="txt">Tap to talk</div>
+<a class="act" id="act" hidden></a>
 <div class="mic" id="mic" role="button" aria-label="Toggle listening">
   <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
 </div>
 <script>
-const app=document.getElementById('app'),wave=document.getElementById('wave'),txt=document.getElementById('txt');
+const app=document.getElementById('app'),wave=document.getElementById('wave'),txt=document.getElementById('txt'),act=document.getElementById('act'),wakeBtn=document.getElementById('wake');
 const N=33,bars=[];
 for(let i=0;i<N;i++){const b=document.createElement('i');wave.appendChild(b);bars.push(b)}
 
@@ -73,20 +79,123 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 
 const SYS='You are Jarvis, a calm, witty, helpful personal AI assistant. You are spoken aloud, so reply in one to three short sentences of plain text. No markdown, no lists, no emojis.';
 const API='https://generativelanguage.googleapis.com/v1beta/models';
+const SEARCH=/\b(news|latest|today's|tonight|current|currently|right now|score|scores|price of|stock|who won|who is winning|results?|released|release date|this week|this year|yesterday|trending|search the web)\b/i;
+
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null}
 function load(k,d){try{const v=JSON.parse(ls(k));return Array.isArray(v)?v:d}catch(e){return d}}
 let key=ls('jk')||'',model=ls('jm')||'gemini-3.5-flash-lite';
 let facts=load('jf',[]);
 const hist=load('jh',[]);
+let contacts={};try{contacts=JSON.parse(ls('jc'))||{}}catch(e){}
 function save(){ls('jf',JSON.stringify(facts));ls('jh',JSON.stringify(hist.slice(-40)))}
+function saveC(){ls('jc',JSON.stringify(contacts))}
 function sysText(){
-  return SYS+(facts.length?'\n\nFacts the user asked you to remember, in their own words (address them in second person):\n- '+facts.join('\n- '):'');
+  return SYS+'\n\nCurrent date and time: '+new Date().toLocaleString([],{dateStyle:'full',timeStyle:'short'})+
+    (facts.length?'\n\nFacts the user asked you to remember, in their own words (address them in second person):\n- '+facts.join('\n- '):'');
 }
 
-function local(t){
-  const s=t.trim().replace(/[.!?]+$/,'');
+/* ---------- timers ---------- */
+const W={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,'half a':.5,'half an':.5};
+const DUR='((?:\\d+(?:\\.\\d+)?|half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?))';
+const T1=new RegExp('^(?:set|start)(?: a| an)? (?:timer|countdown)(?: for| of)? '+DUR+'$','i');
+const T2=new RegExp('^(?:timer|countdown)(?: for)? '+DUR+'$','i');
+const T3=new RegExp('^(?:set|start)(?: a| an)? '+DUR+'(?:-| )?(?:timer|countdown)$','i');
+const R1=new RegExp('^remind me (?:in|after) '+DUR+' (?:to |about |that )?(.+)$','i');
+const R2=new RegExp('^remind me (?:to |about |that )?(.+?) (?:in|after) '+DUR+'$','i');
+function toMs(d){
+  const m=d.trim().toLowerCase().match(/^(\d+(?:\.\d+)?|half an?|an?|[a-z]+)\s*([a-z]+)$/);
+  if(!m)return 0;
+  const n=isNaN(m[1])?W[m[1].replace(/\s+/g,' ')]:parseFloat(m[1]);
+  if(!n)return 0;
+  const u=m[2];
+  return n*(/^h/.test(u)?3600000:/^m/.test(u)?60000:1000);
+}
+function fmt(ms){
+  const s=Math.max(1,Math.round(ms/1000));
+  if(s<60)return s+(s===1?' second':' seconds');
+  if(s<3600){const m=Math.round(s/60);return m+(m===1?' minute':' minutes')}
+  const h=Math.floor(s/3600),m=Math.round((s%3600)/60);
+  return h+(h===1?' hour':' hours')+(m?' '+m+(m===1?' minute':' minutes'):'');
+}
+let timers=load('jt',[]);
+function saveT(){ls('jt',JSON.stringify(timers))}
+function arm(t){setTimeout(()=>fire(t.id),Math.max(0,t.end-Date.now()))}
+function fire(id){
+  const i=timers.findIndex(x=>x.id===id);if(i<0)return;
+  const t=timers.splice(i,1)[0];saveT();
+  const msg=t.label?'Reminder: '+t.label+'.':'Your timer is done.';
+  txt.textContent=msg;say(msg);
+  try{navigator.vibrate&&navigator.vibrate([300,120,300])}catch(e){}
+}
+function addTimer(ms,label){
+  const t={id:Date.now()+Math.random(),end:Date.now()+ms,label:label||''};
+  timers.push(t);saveT();arm(t);
+}
+{
+  const missed=[];
+  timers=timers.filter(t=>{if(t.end<=Date.now()){missed.push(t);return false}arm(t);return true});
+  saveT();
+  if(missed.length)txt.textContent='While you were away: '+missed.map(t=>t.label||'timer finished').join(', ')+'.';
+}
+
+/* ---------- weather ---------- */
+const WX={0:'clear sky',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'foggy',48:'foggy',51:'light drizzle',53:'drizzle',55:'heavy drizzle',56:'freezing drizzle',57:'freezing drizzle',61:'light rain',63:'rain',65:'heavy rain',66:'freezing rain',67:'freezing rain',71:'light snow',73:'snow',75:'heavy snow',77:'snow grains',80:'rain showers',81:'rain showers',82:'heavy rain showers',85:'snow showers',86:'snow showers',95:'a thunderstorm',96:'a thunderstorm with hail',99:'a thunderstorm with hail'};
+async function weather(place){
+  try{
+    let lat,lon,name;
+    if(place){
+      const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(place))).json();
+      if(!g.results||!g.results.length)return 'I couldn’t find a place called '+place+'.';
+      lat=g.results[0].latitude;lon=g.results[0].longitude;name=g.results[0].name;
+    }else{
+      let p;
+      try{
+        p=await new Promise((res,rej)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(res,rej,{timeout:12000,maximumAge:600000}):rej(new Error('no geo')));
+      }catch(e){return 'I need location access for that. Allow it, or ask for the weather in a city.'}
+      lat=p.coords.latitude;lon=p.coords.longitude;name='your area';
+    }
+    const w=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1')).json();
+    const c=w.current,d=w.daily;
+    const rain=d.precipitation_probability_max&&d.precipitation_probability_max[0]!=null?' There is a '+d.precipitation_probability_max[0]+' percent chance of rain.':'';
+    return 'In '+name+' it is '+Math.round(c.temperature_2m)+' degrees Celsius with '+(WX[c.weather_code]||'unsettled weather')+', feeling like '+Math.round(c.apparent_temperature)+'. Today’s high is '+Math.round(d.temperature_2m_max[0])+' and the low is '+Math.round(d.temperature_2m_min[0])+'.'+rain;
+  }catch(e){return 'I couldn’t get the weather. Check your connection.'}
+}
+
+/* ---------- local tools ---------- */
+function showAct(label,url){
+  act.textContent=label;act.href=url;
+  if(/^https?:/.test(url)){act.target='_blank';act.rel='noopener'}else{act.removeAttribute('target')}
+  act.hidden=false;
+}
+function calc(e){
+  e=e.toLowerCase().replace(/,/g,'')
+    .replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-')
+    .replace(/\b(times|multiplied by|x)\b/g,'*').replace(/\b(divided by|over)\b/g,'/')
+    .replace(/\bto the power of\b/g,'**').replace(/\bsquared\b/g,'**2').replace(/\bcubed\b/g,'**3')
+    .replace(/\bpercent of\b/g,'/100*').replace(/\bmod(?:ulo)?\b/g,'%');
+  if(!/^[\d\s+\-*/().%]+$/.test(e))return null;
+  try{
+    const v=Function('"use strict";return ('+e+')')();
+    return typeof v==='number'&&isFinite(v)?Math.round(v*1e6)/1e6:null;
+  }catch(err){return null}
+}
+const APPS={youtube:'https://www.youtube.com',google:'https://www.google.com',gmail:'https://mail.google.com',maps:'https://www.google.com/maps','google maps':'https://www.google.com/maps',whatsapp:'https://web.whatsapp.com',spotify:'https://open.spotify.com',twitter:'https://x.com',x:'https://x.com',facebook:'https://www.facebook.com',instagram:'https://www.instagram.com',tiktok:'https://www.tiktok.com',netflix:'https://www.netflix.com',telegram:'https://web.telegram.org',github:'https://github.com'};
+function findNum(t){
+  const n=t.trim().toLowerCase();
+  if(contacts[n])return contacts[n];
+  if(/^[\d\s+\-]{5,}$/.test(n))return n.replace(/[\s\-]/g,'');
+  return null;
+}
+
+async function local(raw){
+  const s=raw.trim().replace(/[’‘]/g,"'").replace(/[.!?]+$/,'');
   let m;
-  if(/^(please )?(forget|erase|clear) (everything|all|all of it|your memory|my memory|memory)$/i.test(s)){facts=[];hist.length=0;save();return 'Done. My memory is wiped clean.'}
+
+  if(/^(?:what can you do|help|help me|what are your (?:tools|abilities|features)|what tools do you have)$/i.test(s))
+    return 'I can tell the time and date, do maths, check the weather, set timers and reminders, remember things, save contacts, call or text, navigate, open apps and search YouTube. You can also ask me anything else.';
+
+  /* memory */
+  if(/^(?:please )?(?:forget|erase|clear) (?:everything|all|all of it|your memory|my memory|memory)$/i.test(s)){facts=[];hist.length=0;save();return 'Done. My memory is wiped clean.'}
   if(m=s.match(/^(?:please )?forget (?:that )?(.+)$/i)){
     const k=m[1].toLowerCase(),n=facts.length;
     facts=facts.filter(f=>!f.toLowerCase().includes(k));save();
@@ -96,33 +205,118 @@ function local(t){
     facts.push(m[1]);if(facts.length>100)facts.shift();save();
     return 'Got it. I will remember that.';
   }
-  if(/^what (?:do you|can you) (?:remember|know) about me$|^what do you remember$/i.test(s)){
+  if(/^what (?:do you|can you) (?:remember|know) about me$|^what do you remember$/i.test(s))
     return facts.length?'Here is what I remember. '+facts.join('. ')+'.':'You haven’t asked me to remember anything yet.';
+
+  /* contacts */
+  if(m=s.match(/^(?:delete|remove) contact (.+)$/i)){
+    const k=m[1].trim().toLowerCase();
+    if(contacts[k]){delete contacts[k];saveC();return 'Contact removed.'}
+    return 'I don’t have a contact called '+m[1]+'.';
   }
+  if(m=s.match(/^(?:save|add) (?:a )?(?:contact |number )?(.+?)(?: number)?(?: as| is| at)? ([+\d][\d\s\-]{5,})$/i)){
+    contacts[m[1].trim().toLowerCase()]=m[2].replace(/[\s\-]/g,'');saveC();
+    return 'Saved '+m[1].trim()+' to your contacts.';
+  }
+
+  /* timers and reminders */
+  if(/^(?:cancel|clear|stop|delete) (?:all )?(?:my )?(?:timers?|reminders?)$/i.test(s)){
+    const n=timers.length;timers=[];saveT();
+    return n?'Cancelled. Note that already running timers may still ring until you reload.':'You have no timers.';
+  }
+  if(/^(?:what|which|any|list)\b.*\b(?:timers?|reminders?)\b/i.test(s)||/^(?:my )?(?:timers?|reminders?)$/i.test(s)){
+    if(!timers.length)return 'You have no timers or reminders.';
+    return 'You have '+timers.map(t=>(t.label?t.label+' in ':'a timer for ')+fmt(t.end-Date.now())).join(', and ')+'.';
+  }
+  let ms=0,label='';
+  if(m=s.match(R1)){ms=toMs(m[1]);label=m[2]}
+  else if(m=s.match(R2)){ms=toMs(m[2]);label=m[1]}
+  else if(m=s.match(T1)||s.match(T2)||s.match(T3)){ms=toMs(m[1])}
+  if(ms){
+    if(ms>86400000)return 'That’s too long for me. Keep it under 24 hours.';
+    addTimer(ms,label);
+    return (label?'Okay, I will remind you to '+label+' in ':'Timer set for ')+fmt(ms)+'. Keep Jarvis open so it can ring.';
+  }
+
+  /* time and date */
+  if(/^(?:what(?:'s| is) the time|what time is it)(?: now| right now)?$/i.test(s))
+    return 'It is '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.';
+  if(/^(?:what(?:'s| is) (?:the )?(?:date|day)(?: today)?|what day is it(?: today)?|what is today's date|today's date)$/i.test(s))
+    return 'Today is '+new Date().toLocaleDateString([],{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'.';
+
+  /* weather */
+  if(s.length<70&&/\b(weather|temperature|forecast)\b|\b(?:is it|will it) (?:going to )?rain/i.test(s)&&!/^(explain|why|how does|how do|what causes)/i.test(s)){
+    m=s.match(/\b(?:weather|forecast|temperature)\b(?: (?:like|report|forecast))?(?: (?:in|at|for|of))? ?(.*)$/i);
+    let place=m?m[1].replace(/\s+(today|now|right now|tonight|tomorrow)$/i,'').replace(/^(?:the |my )/i,'').trim():'';
+    if(/^(?:here|outside|my area|my location|me|today|now|like|like today|like outside)$/i.test(place))place='';
+    return await weather(place);
+  }
+
+  /* phone shortcuts */
+  if(m=s.match(/^(?:call|phone|dial|ring)\s+(.+)$/i)){
+    const num=findNum(m[1]);
+    if(!num)return 'I don’t have a number for '+m[1]+'. Say save '+m[1]+' followed by the number.';
+    showAct('Call '+m[1],'tel:'+num);
+    return 'Calling '+m[1]+'. Tap the button to confirm.';
+  }
+  if(m=s.match(/^(?:text|message|sms)\s+(.+?)(?:\s+(?:saying|that says|say|to say|and say)\s+(.+))?$/i)){
+    const num=findNum(m[1]);
+    if(num){
+      showAct('Text '+m[1],'sms:'+num+(m[2]?'?body='+encodeURIComponent(m[2]):''));
+      return 'Texting '+m[1]+'. Tap the button to open your messages.';
+    }
+  }
+  if(m=s.match(/^(?:find|show me|search for)\s+(.+?)\s+(?:near me|nearby|around me|close to me)$/i)){
+    showAct('Search maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(m[1]+' near me'));
+    return 'Looking for '+m[1]+' nearby. Tap the button to open maps.';
+  }
+  if(m=s.match(/^(?:navigate|directions|take me|drive me|route|get me directions)(?: to)?\s+(.+)$/i)){
+    showAct('Navigate','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(m[1]));
+    return 'Directions to '+m[1]+'. Tap the button to open maps.';
+  }
+  if(m=s.match(/^(?:play|watch|search|find)\s+(.+?)\s+on youtube$/i)||s.match(/^youtube\s+(.+)$/i)){
+    showAct('Open YouTube','https://www.youtube.com/results?search_query='+encodeURIComponent(m[1]));
+    return 'Searching YouTube for '+m[1]+'. Tap the button.';
+  }
+  if(m=s.match(/^open\s+(.+)$/i)){
+    const k=m[1].toLowerCase().trim();
+    if(APPS[k]){showAct('Open '+m[1],APPS[k]);return 'Opening '+m[1]+'. Tap the button.'}
+    if(/^[\w\-]+(?:\.[\w\-]+)+$/.test(k)){showAct('Open '+k,'https://'+k);return 'Opening '+k+'. Tap the button.'}
+    return 'I only know a few apps by name. Try YouTube, Gmail, Maps, WhatsApp or Spotify.';
+  }
+
+  /* maths */
+  const mm=s.match(/^(?:what is|what's|whats|calculate|compute|how much is)\s+(.+)$/i);
+  const ex=mm?mm[1]:(/^[\d(]/.test(s)?s:null);
+  if(ex){const r=calc(ex);if(r!==null)return ex+' equals '+r+'.'}
+
   return null;
 }
 
+/* ---------- brain ---------- */
 function settings(){
   const k=prompt('Paste your Gemini API key',key);
   if(k===null)return;
   key=k.trim();ls('jk',key);
   const m=prompt('Model name (leave as is if unsure)',model);
   if(m&&m.trim()){model=m.trim();ls('jm',model)}
-  if(confirm('Download a backup of Jarvis’s memory?')){
-    const b=new Blob([JSON.stringify({facts,hist},null,1)],{type:'application/json'});
+  if(confirm('Download a backup of Jarvis’s memory and contacts?')){
+    const b=new Blob([JSON.stringify({facts,contacts,hist},null,1)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='jarvis-memory.json';a.click();
   }
   txt.textContent='Saved. Tap to talk.';
 }
 
-function call(m){
+function call(m,useSearch){
   const ctrl=new AbortController();
   const timer=setTimeout(()=>ctrl.abort(),25000);
+  const body={systemInstruction:{parts:[{text:sysText()}]},contents:hist.slice(-20)};
+  if(useSearch)body.tools=[{google_search:{}}];
   return fetch(API+'/'+encodeURIComponent(m)+':generateContent',{
     method:'POST',
     signal:ctrl.signal,
     headers:{'Content-Type':'application/json','x-goog-api-key':key},
-    body:JSON.stringify({systemInstruction:{parts:[{text:sysText()}]},contents:hist.slice(-20)})
+    body:JSON.stringify(body)
   }).finally(()=>clearTimeout(timer));
 }
 
@@ -143,19 +337,23 @@ async function candidates(){
 }
 
 async function ask(text){
-  const l=local(text);
+  act.hidden=true;
+  txt.textContent='Thinking…';
+  let l=null;
+  try{l=await local(text)}catch(e){l='Something went wrong with that tool.'}
   if(l){txt.textContent=l;say(l);return}
   if(!key){txt.textContent='Tap ⚙ to add your Gemini key.';return}
-  txt.textContent='Thinking…';
   hist.push({role:'user',parts:[{text}]});
   try{
-    let r=await call(model);
+    let s=SEARCH.test(text);
+    let r=await call(model,s);
+    if(s&&r.status===400){s=false;r=await call(model,false)}
     if(r.status===404||r.status===429){
       txt.textContent='Finding a model that works…';
       for(const m of await candidates()){
         if(m===model)continue;
         try{
-          const r2=await call(m);
+          const r2=await call(m,false);
           if(r2.ok){model=m;ls('jm',m);r=r2;break}
         }catch(e){}
       }
@@ -177,32 +375,90 @@ async function ask(text){
   }
 }
 
+/* ---------- voice ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,on=false,speaking=false;
+let rec=null,on=false,speaking=false,sayId=0;
+let wake=false,wrec=null,armed=false,armT=0,lock=null;
 function setActive(v){on=v;app.classList.toggle('listening',v)}
 function say(text){
   if(!('speechSynthesis' in window))return;
+  stopWake();
+  const id=++sayId;
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(text);
-  u.onstart=()=>{speaking=true;app.classList.add('listening')};
-  u.onend=u.onerror=()=>{speaking=false;app.classList.remove('listening')};
+  u.onstart=()=>{if(id===sayId){speaking=true;app.classList.add('listening')}};
+  u.onend=u.onerror=()=>{if(id===sayId){speaking=false;app.classList.remove('listening');resumeWake()}};
   speechSynthesis.speak(u);
 }
 function toggle(){
-  if(speaking){speechSynthesis.cancel();return}
+  if(speaking){sayId++;speechSynthesis.cancel();speaking=false;app.classList.remove('listening');resumeWake();return}
   if(on){rec&&rec.stop();return}
   if(!SR){txt.textContent='Voice input isn’t supported in this browser. Try Chrome.';return}
+  stopWake();
   rec=new SR();rec.lang='en-US';rec.interimResults=true;
   let final='';
-  rec.onstart=()=>{setActive(true);txt.textContent='Listening…'};
+  rec.onstart=()=>{setActive(true);act.hidden=true;txt.textContent='Listening…'};
   rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++){s+=e.results[i][0].transcript;if(e.results[i].isFinal)final=s}txt.textContent=s};
   rec.onerror=e=>{txt.textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Microphone blocked. Allow mic access and try again.':'Didn’t catch that. Tap and try again.'};
-  rec.onend=()=>{setActive(false);if(final)ask(final)};
-  try{rec.start()}catch(err){txt.textContent='Couldn’t start the mic. Try again.'}
+  rec.onend=()=>{setActive(false);if(final)ask(final);else resumeWake()};
+  try{rec.start()}catch(err){txt.textContent='Couldn’t start the mic. Try again.';resumeWake()}
 }
+
+/* ---------- hey jarvis mode ---------- */
+function updWake(){wakeBtn.classList.toggle('on',wake)}
+function startWake(){
+  if(!wake||wrec||speaking||on||!SR)return;
+  const r=new SR();wrec=r;
+  r.lang='en-US';r.continuous=true;r.interimResults=false;
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript.trim())};
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){wake=false;wrec=null;updWake();txt.textContent='Microphone blocked. Allow mic access and try again.'}};
+  r.onend=()=>{if(wrec===r){wrec=null;setTimeout(startWake,400)}};
+  try{r.start()}catch(e){wrec=null;setTimeout(startWake,1000)}
+}
+function stopWake(){const r=wrec;wrec=null;if(r){try{r.stop()}catch(e){}}}
+function resumeWake(){if(wake)setTimeout(startWake,300)}
+function heard(s){
+  if(!s)return;
+  if(armed){armed=false;clearTimeout(armT);ask(s);return}
+  const m=s.match(/\b(?:hey |hi |ok |okay )?(?:jarvis|jervis|jarvas)\b[\s,.:!?-]*(.*)$/i);
+  if(!m)return;
+  const c=m[1].trim();
+  if(c)ask(c);
+  else{armed=true;clearTimeout(armT);armT=setTimeout(()=>{armed=false},12000);txt.textContent='Yes?';say('Yes?')}
+}
+async function getLock(){
+  try{
+    if(navigator.wakeLock){
+      lock=await navigator.wakeLock.request('screen');
+      lock.addEventListener('release',()=>{lock=null});
+    }
+  }catch(e){}
+}
+async function toggleWake(){
+  if(!SR){txt.textContent='Voice input isn’t supported in this browser. Try Chrome.';return}
+  wake=!wake;updWake();
+  if(wake){
+    txt.textContent='Say “Hey Jarvis”…';
+    await getLock();
+    startWake();
+  }else{
+    stopWake();armed=false;clearTimeout(armT);
+    try{lock&&lock.release()}catch(e){}
+    lock=null;
+    txt.textContent='Tap to talk';
+  }
+}
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&wake){
+    if(!lock)await getLock();
+    stopWake();startWake();
+  }
+});
+
 document.getElementById('reactor').onclick=toggle;
 document.getElementById('mic').onclick=toggle;
 document.getElementById('gear').onclick=settings;
+wakeBtn.onclick=toggleWake;
 
 let t=0;
 setInterval(()=>{
