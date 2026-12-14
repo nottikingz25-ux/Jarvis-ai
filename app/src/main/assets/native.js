@@ -3,6 +3,9 @@ if(!window.JN||window.__jnr)return;
 window.__jnr=1;
 window.confirm=function(){return false};
 
+let pend='',pt=0;
+function flush(){clearTimeout(pt);if(pend){txt.textContent=pend;pend=''}}
+
 window.__jn=function(type,p){
   if(type==='start'){setActive(true);act.hidden=true;txt.textContent='Listening…'}
   else if(type==='partial'){txt.textContent=p}
@@ -18,11 +21,16 @@ window.__jn=function(type,p){
     txt.textContent='Didn’t catch that. Tap and try again.';
     resumeWake();
   }
-  else if(type==='ttsstart'){speaking=true;app.classList.add('listening')}
-  else if(type==='ttsend'){speaking=false;app.classList.remove('listening');resumeWake()}
+  else if(type==='ttsstart'){flush();speaking=true;app.classList.add('listening')}
+  else if(type==='ttsend'){flush();speaking=false;app.classList.remove('listening');resumeWake()}
 };
 
-window.say=function(t){stopWake();JN.speak(t)};
+window.say=function(t){
+  stopWake();
+  pend=t;txt.textContent='…';
+  clearTimeout(pt);pt=setTimeout(flush,4000);
+  JN.speak(t);
+};
 window.startWake=function(){if(wake&&!speaking&&!on)JN.listen(true)};
 window.stopWake=function(){JN.stopLoop()};
 window.resumeWake=function(){if(wake)setTimeout(window.startWake,300)};
