@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         web.addJavascriptInterface(new Bridge(), "JN");
+                web.addJavascriptInterface(new WakeBridge(this), "JW");
         nativeJs = readAsset("native.js");
 
         web.setWebChromeClient(new WebChromeClient() {
