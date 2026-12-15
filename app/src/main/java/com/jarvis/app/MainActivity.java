@@ -116,8 +116,7 @@ public class MainActivity extends Activity {
 
         web.loadUrl(HOME);
     }
-
-    boolean handleUrl(Uri u) {
+        boolean handleUrl(Uri u) {
         String sc = u.getScheme();
         if (sc == null) return false;
         if (sc.equals("tel")) {
@@ -189,3 +188,96 @@ public class MainActivity extends Activity {
             try { sr.cancel(); } catch (Exception e) { }
         }
     }
+        class Listener implements RecognitionListener {
+        public void onReadyForSpeech(Bundle b) { if (!loopMode) js("start", ""); }
+        public void onBeginningOfSpeech() { }
+        public void onRmsChanged(float v) { }
+        public void onBufferReceived(byte[] b) { }
+        public void onEndOfSpeech() { }
+        public void onEvent(int a, Bundle b) { }
+
+        public void onError(int e) {
+            listening = false;
+            if (loopMode) {
+                ui.postDelayed(restart, e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 400);
+                return;
+            }
+            js("error", e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "perm" : "nospeech");
+        }
+
+        public void onResults(Bundle b) {
+            listening = false;
+            ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            String t = (r != null && !r.isEmpty()) ? r.get(0) : "";
+            if (loopMode) {
+                if (!t.isEmpty()) js("wakefinal", t);
+                ui.postDelayed(restart, 300);
+            } else {
+                js("final", t);
+            }
+        }
+
+        public void onPartialResults(Bundle b) {
+            if (loopMode) return;
+            ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (r != null && !r.isEmpty()) js("partial", r.get(0));
+        }
+    }
+        class Bridge {
+        @JavascriptInterface public void listen(boolean loop) { ui.post(() -> startListen(loop)); }
+        @JavascriptInterface public void stopLoop() { ui.post(() -> MainActivity.this.stopLoop()); }
+        @JavascriptInterface public void finishListen() {
+            ui.post(() -> { if (sr != null && listening && !loopMode) sr.stopListening(); });
+        }
+        @JavascriptInterface public void speak(String t) {
+            ui.post(() -> {
+                if (tts == null || !ttsReady) { js("ttsend", ""); return; }
+                tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "j" + System.nanoTime());
+            });
+        }
+        @JavascriptInterface public void stopSpeak() { ui.post(() -> { if (tts != null) tts.stop(); }); }
+        @JavascriptInterface public void keepAwake(boolean on) {
+            ui.post(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+        @JavascriptInterface public String openApp(String name) {
+            try {
+                Intent q = new Intent(Intent.ACTION_MAIN);
+                q.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> list = getPackageManager().queryIntentActivities(q, 0);
+                String n = name.toLowerCase().trim();
+                ResolveInfo best = null;
+                int bs = 0;
+                for (ResolveInfo ri : list) {
+                    String l = ri.loadLabel(getPackageManager()).toString().toLowerCase();
+                    int sc = l.equals(n) ? 100 : l.startsWith(n) ? 80 : l.contains(n) ? 60 : (n.contains(l) && l.length() > 2) ? 40 : 0;
+                    if (sc > bs) { bs = sc; best = ri; }
+                }
+                if (best == null) return "";
+                final Intent li = getPackageManager().getLaunchIntentForPackage(best.activityInfo.packageName);
+                if (li == null) return "";
+                final String label = best.loadLabel(getPackageManager()).toString();
+                ui.post(() -> startSafe(li));
+                return label;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (sr != null) sr.destroy();
+        if (tts != null) tts.shutdown();
+        if (web != null) web.destroy();
+    }
+}
