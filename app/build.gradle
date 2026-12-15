@@ -16,3 +16,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+dependencies {
+    implementation 'ai.picovoice:porcupine-android:+'
+}
