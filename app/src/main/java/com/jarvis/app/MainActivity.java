@@ -175,4 +175,17 @@ public class MainActivity extends Activity {
         listening = true;
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_PA
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !loop);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        sr.startListening(i);
+    }
+
+    void stopLoop() {
+        loopMode = false;
+        listening = false;
+        ui.removeCallbacks(restart);
+        if (sr != null) {
+            try { sr.cancel(); } catch (Exception e) { }
+        }
+    }
