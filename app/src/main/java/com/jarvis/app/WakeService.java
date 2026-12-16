@@ -13,13 +13,32 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import ai.picovoice.porcupine.Porcupine;
-import ai.picovoice.porcupine.PorcupineManager;
+
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.RecognitionListener;
+import org.vosk.android.SpeechService;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class WakeService extends Service {
     static volatile WakeService inst;
     static volatile String err;
-    PorcupineManager pm;
+    static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip";
+    static final String MODEL_DIR = "vosk-model-small-en-us-0.15";
+
+    volatile Model model;
+    volatile boolean loading;
+    SpeechService speech;
     final Handler h = new Handler(Looper.getMainLooper());
     final Runnable auto = () -> doResume();
 
@@ -45,37 +64,92 @@ public class WakeService extends Service {
     void resumeListening() { h.post(() -> { h.removeCallbacks(auto); doResume(); }); }
 
     void pauseListening() {
-        h.post(() -> { stopPorcupine(); h.removeCallbacks(auto); h.postDelayed(auto, 45000); });
+        h.post(() -> { stopEngine(); h.removeCallbacks(auto); h.postDelayed(auto, 45000); });
     }
 
     void doResume() {
-        if (pm != null) return;
-        String key = getSharedPreferences("jarvis", MODE_PRIVATE).getString("pv", "");
-        if (key.isEmpty()) { err = "No key"; stopSelf(); return; }
+        if (speech != null || loading) return;
+        if (model == null) { loadModel(); return; }
+        startSpeech();
+    }
+
+    void loadModel() {
+        loading = true;
+        new Thread(() -> {
+            try {
+                File dir = new File(getFilesDir(), MODEL_DIR);
+                if (!new File(dir, "ok").exists()) download(dir);
+                model = new Model(dir.getAbsolutePath());
+                err = null;
+            } catch (Exception e) {
+                err = "Model: " + e.getMessage();
+            }
+            h.post(() -> { loading = false; if (model != null) doResume(); });
+        }).start();
+    }
+
+    void download(File dir) throws IOException {
+        File zip = new File(getCacheDir(), "model.zip");
+        HttpURLConnection c = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        byte[] buf = new byte[8192];
+        int n;
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(zip)) {
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        File root = getFilesDir();
+        String rootPath = root.getCanonicalPath() + File.separator;
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(zip))) {
+            ZipEntry e;
+            while ((e = z.getNextEntry()) != null) {
+                File f = new File(root, e.getName());
+                if (!f.getCanonicalPath().startsWith(rootPath)) continue;
+                if (e.isDirectory()) { f.mkdirs(); continue; }
+                f.getParentFile().mkdirs();
+                try (OutputStream out = new FileOutputStream(f)) {
+                    while ((n = z.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+        }
+        zip.delete();
+        new File(dir, "ok").createNewFile();
+    }
+
+    void startSpeech() {
         try {
-            pm = new PorcupineManager.Builder()
-                    .setAccessKey(key)
-                    .setKeywords(new Porcupine.BuiltInKeyword[]{Porcupine.BuiltInKeyword.JARVIS})
-                    .build(getApplicationContext(), idx -> onWake());
-            pm.start();
+            Recognizer r = new Recognizer(model, 16000.0f, "[\"jarvis\", \"[unk]\"]");
+            speech = new SpeechService(r, 16000.0f);
+            speech.startListening(new RecognitionListener() {
+                @Override public void onPartialResult(String s) { check(s); }
+                @Override public void onResult(String s) { check(s); }
+                @Override public void onFinalResult(String s) { }
+                @Override public void onError(Exception e) { err = String.valueOf(e.getMessage()); }
+                @Override public void onTimeout() { }
+            });
             err = null;
         } catch (Exception e) {
-            pm = null;
+            speech = null;
             err = String.valueOf(e.getMessage());
         }
     }
 
-    void stopPorcupine() {
-        if (pm != null) {
-            try { pm.stop(); } catch (Exception e) { }
-            try { pm.delete(); } catch (Exception e) { }
-            pm = null;
+    void check(String s) {
+        if (s != null && s.contains("jarvis")) onWake();
+    }
+
+    void stopEngine() {
+        if (speech != null) {
+            try { speech.stop(); } catch (Exception e) { }
+            try { speech.shutdown(); } catch (Exception e) { }
+            speech = null;
         }
     }
 
     void onWake() {
         h.post(() -> {
-            stopPorcupine();
+            if (speech == null) return;
+            stopEngine();
             try { new ToneGenerator(AudioManager.STREAM_MUSIC, 80).startTone(ToneGenerator.TONE_PROP_BEEP, 150); } catch (Exception e) { }
             WakeBridge.pending = true;
             Intent i = new Intent(this, MainActivity.class)
@@ -97,7 +171,8 @@ public class WakeService extends Service {
         super.onDestroy();
         inst = null;
         h.removeCallbacks(auto);
-        stopPorcupine();
+        stopEngine();
+        if (model != null) { try { model.close(); } catch (Exception e) { } }
         stopForeground(true);
     }
 }
