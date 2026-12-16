@@ -29,7 +29,7 @@ public class WakeBridge {
     @JavascriptInterface public void stop() { act.stopService(new Intent(act, WakeService.class)); }
 
     @JavascriptInterface public String start() {
-        if (getKey().isEmpty()) return "Add your Picovoice key in the gear first.";
+        
         if (!Settings.canDrawOverlays(act)) {
             go(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + act.getPackageName())));
             return "Allow Display over other apps for Jarvis, then tap HEY again.";
