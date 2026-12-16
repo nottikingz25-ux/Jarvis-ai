@@ -20,7 +20,7 @@ public class WakeBridge {
 
     SharedPreferences sp() { return act.getSharedPreferences("jarvis", Context.MODE_PRIVATE); }
 
-    @JavascriptInterface public String getKey() { return sp().getString("pv", ""); }
+        @JavascriptInterface public String getKey() { return "local"; }
     @JavascriptInterface public void setKey(String k) { sp().edit().putString("pv", k == null ? "" : k.trim()).apply(); }
     @JavascriptInterface public boolean consumeWake() { boolean p = pending; pending = false; return p; }
     @JavascriptInterface public String lastError() { String e = WakeService.err; return e == null ? "" : e; }
