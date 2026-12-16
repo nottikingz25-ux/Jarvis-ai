@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         web.addJavascriptInterface(new Bridge(), "JN");
-                web.addJavascriptInterface(new WakeBridge(this), "JW");
+        web.addJavascriptInterface(new WakeBridge(this), "JW");
         nativeJs = readAsset("native.js");
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -113,11 +113,28 @@ public class MainActivity extends Activity {
                 Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.CALL_PHONE}, 1);
+                Manifest.permission.CALL_PHONE,
+                "android.permission.POST_NOTIFICATIONS"}, 1);
+        CheckIn.schedule(this);
+        readCheckIn(getIntent());
 
         web.loadUrl(HOME);
     }
-        boolean handleUrl(Uri u) {
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        readCheckIn(i);
+    }
+
+    void readCheckIn(Intent i) {
+        if (i == null || !i.getBooleanExtra("checkin", false)) return;
+        i.removeExtra("checkin");
+        CheckIn.pending = true;
+        getSystemService(android.app.NotificationManager.class).cancel(CheckIn.ID);
+    }
+
+    boolean handleUrl(Uri u) {
         String sc = u.getScheme();
         if (sc == null) return false;
         if (sc.equals("tel")) {
@@ -189,7 +206,8 @@ public class MainActivity extends Activity {
             try { sr.cancel(); } catch (Exception e) { }
         }
     }
-        class Listener implements RecognitionListener {
+
+    class Listener implements RecognitionListener {
         public void onReadyForSpeech(Bundle b) { if (!loopMode) js("start", ""); }
         public void onBeginningOfSpeech() { }
         public void onRmsChanged(float v) { }
@@ -224,8 +242,14 @@ public class MainActivity extends Activity {
             if (r != null && !r.isEmpty()) js("partial", r.get(0));
         }
     }
-        class Bridge {
+
+    class Bridge {
         @JavascriptInterface public void listen(boolean loop) { ui.post(() -> startListen(loop)); }
+        @JavascriptInterface public boolean consumeCheckIn() {
+            if (!CheckIn.pending || !ttsReady) return false;
+            CheckIn.pending = false;
+            return true;
+        }
         @JavascriptInterface public void stopLoop() { ui.post(() -> MainActivity.this.stopLoop()); }
         @JavascriptInterface public void finishListen() {
             ui.post(() -> { if (sr != null && listening && !loopMode) sr.stopListening(); });
