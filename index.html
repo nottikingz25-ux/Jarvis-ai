@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600&family=Chakra+Petch:ital,wght@1,600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#000;--c:#4fd8f0;--c2:#9ee9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--c2);font-family:'Rajdhani',system-ui,sans-serif}
@@ -35,35 +35,20 @@ h1{margin:0;font-weight:600;font-size:40px;letter-spacing:.35em;padding-left:.35
 .wakeb{right:auto;left:14px;font-size:11px;letter-spacing:.04em;font-family:inherit;font-weight:600}
 .wakeb.on{opacity:1;background:rgba(79,216,240,.22);box-shadow:0 0 16px rgba(79,216,240,.7)}
 @media (prefers-reduced-motion:reduce){.spin,.spin2,.spin3,.core{animation:none}}
+body{background:radial-gradient(ellipse at 50% 40%,#0d2030,#010307 62%)}
+canvas.r{width:min(92vw,62vh,520px);aspect-ratio:1;cursor:pointer;flex:none}
+.wave i{background:#1e9bff}
+.gear,.mic,.act{border-radius:2px;border:1px solid #cfeaff99;background:#040a12cc;color:#e8f4ff}
+.mic svg{stroke:#e8f4ff}
+.listening .mic{background:#1e9bff33;box-shadow:0 0 24px #1e9bffaa}
+.txt:not(:empty){border:1px solid #bfe6ff66;box-shadow:0 0 10px #4fb8ff55;background:#040a12cc;padding:8px 14px}
+.gear,.mic{border-radius:50%}.act{border-radius:999px}
 </style>
 </head>
 <body id="app">
 <button class="gear wakeb" id="wake" aria-label="Hey Jarvis mode">HEY</button>
 <button class="gear" id="gear" aria-label="Settings">⚙</button>
-<svg class="r" id="reactor" viewBox="0 0 400 400" aria-label="Arc reactor">
-  <defs>
-    <radialGradient id="g" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#7fe9ff"/>
-      <stop offset=".6" stop-color="#1fb6d6" stop-opacity=".6"/><stop offset="1" stop-color="#1fb6d6" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <g class="spin3" fill="none" stroke="#4fd8f0" stroke-width="2" opacity=".75">
-    <circle cx="200" cy="200" r="190" stroke-dasharray="180 90 40 90 220 60"/>
-  </g>
-  <g class="spin" fill="none" stroke="#4fd8f0" stroke-width="3" opacity=".9">
-    <circle cx="200" cy="200" r="150" stroke-dasharray="120 40 12 40"/>
-  </g>
-  <g class="spin2" fill="none" stroke="#9ee9f7" stroke-width="1.5" opacity=".8">
-    <circle cx="200" cy="200" r="118" stroke-dasharray="3 7"/>
-  </g>
-  <circle cx="200" cy="200" r="88" fill="none" stroke="#4fd8f0" stroke-width="2" opacity=".6"/>
-  <circle cx="200" cy="200" r="66" fill="#02161c" stroke="#9ee9f7" stroke-width="2"/>
-  <g class="core">
-    <circle cx="200" cy="200" r="90" fill="url(#g)"/>
-    <circle cx="200" cy="200" r="30" fill="#c9f6ff"/>
-  </g>
-</svg>
-<h1>JARVIS</h1>
+<canvas class="r" id="reactor" width="900" height="900" role="button" aria-label="Talk to Jarvis"></canvas>
 <div class="wave" id="wave"></div>
 <div class="txt" id="txt">Tap to talk</div>
 <a class="act" id="act" hidden></a>
@@ -459,6 +444,33 @@ document.getElementById('reactor').onclick=toggle;
 document.getElementById('mic').onclick=toggle;
 document.getElementById('gear').onclick=settings;
 wakeBtn.onclick=toggleWake;
+
+const c=document.getElementById('reactor').getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function ring(x,r,col,w,a,b,dash,yaw,tilt){
+  c.beginPath();c.setLineDash(dash||[]);
+  for(let i=0;i<=80;i++){const q=a+(b-a)*i/80,y=Math.cos(q)*r,z=Math.sin(q)*r;
+    const X=x*Math.cos(yaw)+z*Math.sin(yaw),Z=z*Math.cos(yaw)-x*Math.sin(yaw),k=900/(900+Z);
+    const px=(X*Math.cos(tilt)-y*Math.sin(tilt))*k,py=(X*Math.sin(tilt)+y*Math.cos(tilt))*k;
+    i?c.lineTo(px,py):c.moveTo(px,py)}
+  c.strokeStyle=col;c.lineWidth=w;c.shadowColor=col;c.shadowBlur=18;c.stroke()}
+let m=1;
+function draw(ms){
+  const busy=txt.textContent==='Thinking…',t=calm?0:ms/1000*(busy?3:1),live=on||speaking;
+  m+=((live?0:1)-m)*.07;
+  const yaw=1.5708-m*(.9+Math.sin(t*.6)*.25),tl=-.38*m,p=live?1+Math.sin(ms/80)*.04:1;
+  c.clearRect(0,0,900,900);c.save();c.translate(450,450);c.scale(p,p);
+  const R='#1e9bff',W='#e8f4ff';
+  [[-150,105,W,7,0,4.6],[-95,150,W,4,1,5.6],[0,135,R,18,0,6.29],[0,100,W,5,0,6.29],[45,215,R,5,2,7],[150,240,W,3,0,6.29],[150,205,W,12,0,6.29,[3,20]],[200,255,R,9,4,5.4]]
+    .forEach((v,i)=>{const sp=t*(i%2?-.5:.35);ring(v[0]*m,v[1],v[2],v[3],v[4]+sp,v[5]+sp,v[6],yaw,tl)});
+  c.setLineDash([]);
+  c.rotate(tl);c.fillStyle=R;c.shadowColor=R;c.globalAlpha=m;c.fillRect(-370,-3,740,6);
+  c.globalAlpha=1-m;c.rotate(-tl);
+  for(let i=0;i<4;i++){c.rotate(1.5708);c.fillStyle=W;c.fillRect(268,-14,26,5);c.fillRect(268,9,26,5)}
+  c.fillStyle='#fff';c.font='italic 600 72px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';c.shadowBlur=35;c.fillText('JARVIS',0,0);
+  c.restore();
+  requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw);
 
 let t=0;
 setInterval(()=>{
