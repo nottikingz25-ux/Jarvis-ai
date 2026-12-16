@@ -67,6 +67,14 @@ setInterval(function(){
   try{if(bg&&JW.consumeWake()&&!on&&!speaking)window.toggle()}catch(e){}
 },500);
 
+setInterval(async function(){
+  try{
+    if(on||speaking||!JN.consumeCheckIn())return;
+    var s=await local('daily summary'),t=await local("what's on my list");
+    window.say('Good evening. Here is your check-in. '+(s||'')+' '+(t||'')+' Tap the mic to add any sales or expenses.');
+  }catch(e){}
+},1000);
+
 var prev=local;
 local=async function(raw){
   var m=raw.trim().replace(/[.!?]+$/,'').match(/^(?:please )?(?:open|launch|start|run)(?: up)?(?: the)?\s+(.+?)(?:\s+app)?$/i);
