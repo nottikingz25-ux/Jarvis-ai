@@ -27,25 +27,83 @@ public class PhoneControls {
 
     boolean has(String p) { return a.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
-    /* Contacts matching a name: exact matches if any, else partial ones */
+    static String norm(String s) {
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.US)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
+    /* true if the two words differ by no more than two letters */
+    static boolean near(String x, String y) {
+        if (x.length() < 3) return x.equals(y);
+        int[] p = new int[y.length() + 1];
+        for (int j = 0; j <= y.length(); j++) p[j] = j;
+        for (int i = 1; i <= x.length(); i++) {
+            int[] c = new int[y.length() + 1];
+            c[0] = i;
+            for (int j = 1; j <= y.length(); j++)
+                c[j] = Math.min(Math.min(c[j - 1] + 1, p[j] + 1),
+                        p[j - 1] + (x.charAt(i - 1) == y.charAt(j - 1) ? 0 : 1));
+            p = c;
+        }
+        return p[y.length()] <= (x.length() < 5 ? 1 : 2);
+    }
+
+    /* Exact matches, else partial ones, else similar-sounding names marked "guess" */
     @JavascriptInterface public String find(String name) {
-        if (!has(Manifest.permission.READ_CONTACTS)) return "perm";
-        String n = name.toLowerCase().trim();
-        JSONArray exact = new JSONArray(), part = new JSONArray();
+        if (!has(Manifest.permission.READ_CONTACTS)) {
+            a.runOnUiThread(() -> a.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 2));
+            return "perm";
+        }
+        String n = norm(name).replaceFirst("^my ", "");
+        if (n.isEmpty()) return "[]";
+        JSONArray exact = new JSONArray(), part = new JSONArray(), guess = new JSONArray();
         HashSet<String> seen = new HashSet<>();
         try (Cursor c = a.getContentResolver().query(Phone.CONTENT_URI,
                 new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
             while (c != null && c.moveToNext()) {
                 String d = c.getString(0), num = c.getString(1);
                 if (d == null || num == null) continue;
-                String l = d.toLowerCase(), digits = num.replaceAll("[^0-9]", "");
-                String tail = digits.substring(Math.max(0, digits.length() - 9));
-                if (!l.contains(n) || !seen.add(l + tail)) continue;
+                String l = norm(d), digits = num.replaceAll("[^0-9]", "");
+                if (!seen.add(l + digits.substring(Math.max(0, digits.length() - 9)))) continue;
+                boolean all = true, close = false;
+                for (String w : n.split(" ")) {
+                    if (!(" " + l).contains(" " + w)) all = false;
+                    for (String x : l.split(" ")) if (near(w, x)) close = true;
+                }
                 JSONObject o = new JSONObject().put("name", d).put("number", num);
-                if (l.equals(n)) exact.put(o); else part.put(o);
+                if (l.equals(n)) exact.put(o);
+                else if (all) part.put(o);
+                else if (close) guess.put(o.put("guess", true));
             }
         } catch (Exception e) { return "[]"; }
-        return (exact.length() > 0 ? exact : part).toString();
+        return (exact.length() > 0 ? exact : part.length() > 0 ? part : guess).toString();
+    }
+
+    @JavascriptInterface public String lock() {
+        android.app.admin.DevicePolicyManager d = a.getSystemService(android.app.admin.DevicePolicyManager.class);
+        android.content.ComponentName me = new android.content.ComponentName(a, Admin.class);
+        if (d.isAdminActive(me)) { d.lockNow(); return "ok"; }
+        a.runOnUiThread(() -> a.startActivity(new Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, me)));
+        return "setup";
+    }
+
+    @JavascriptInterface public String powerMenu() {
+        if (Power.me != null && Power.me.performGlobalAction(
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)) return "ok";
+        a.runOnUiThread(() -> a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        return "setup";
+    }
+
+    public static class Admin extends android.app.admin.DeviceAdminReceiver { }
+
+    public static class Power extends android.accessibilityservice.AccessibilityService {
+        static Power me;
+        @Override protected void onServiceConnected() { me = this; }
+        @Override public boolean onUnbind(Intent i) { me = null; return false; }
+        @Override public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { }
+        @Override public void onInterrupt() { }
     }
 
     @JavascriptInterface public String sms(String number, String text) {
