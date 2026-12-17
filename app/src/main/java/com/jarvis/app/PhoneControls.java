@@ -109,19 +109,25 @@ public class PhoneControls {
         } catch (Exception e) { return "fail"; }
     }
 
-    /* how: up, down, mute, or set (percent) */
+    /* how: up, down, mute, or set (percent). Changes media, ringtone and notifications */
     @JavascriptInterface public int volume(String how, int percent) {
-        try {
-            AudioManager am = a.getSystemService(AudioManager.class);
-            int s = AudioManager.STREAM_MUSIC, max = am.getStreamMaxVolume(s), v = am.getStreamVolume(s);
-            int step = Math.max(1, max / 5);
-            if (how.equals("up")) v += step;
-            else if (how.equals("down")) v -= step;
-            else if (how.equals("mute")) v = 0;
-            else v = Math.round(max * percent / 100f);
-            v = Math.max(0, Math.min(max, v));
-            am.setStreamVolume(s, v, AudioManager.FLAG_SHOW_UI);
-            return Math.round(100f * v / max);
-        } catch (Exception e) { return -1; }
+        AudioManager am = a.getSystemService(AudioManager.class);
+        int result = -1;
+        int[] streams = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION};
+        for (int s : streams) {
+            try {
+                int max = am.getStreamMaxVolume(s), v = am.getStreamVolume(s);
+                int step = Math.max(1, max / 4);
+                if (how.equals("up")) v += step;
+                else if (how.equals("down")) v -= step;
+                else if (how.equals("mute")) v = 0;
+                else v = Math.round(max * percent / 100f);
+                /* ringtone stays at 1 or above: going silent needs Do Not Disturb access */
+                v = Math.max(s == AudioManager.STREAM_MUSIC ? 0 : 1, Math.min(max, v));
+                am.setStreamVolume(s, v, AudioManager.FLAG_SHOW_UI);
+                if (result < 0) result = Math.round(100f * am.getStreamVolume(s) / max);
+            } catch (Exception e) { }
+        }
+        return result;
     }
 }
