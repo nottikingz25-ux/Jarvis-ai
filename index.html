@@ -43,6 +43,11 @@ canvas.r{width:min(92vw,62vh,520px);aspect-ratio:1;cursor:pointer;flex:none}
 .listening .mic{background:#1e9bff33;box-shadow:0 0 24px #1e9bffaa}
 .txt:not(:empty){border:1px solid #bfe6ff66;box-shadow:0 0 10px #4fb8ff55;background:#040a12cc;padding:8px 14px}
 .gear,.mic{border-radius:50%}.act{border-radius:999px}
+html,body{background:#000}
+.txt,.txt:not(:empty){border:0;background:none;box-shadow:none;text-shadow:0 0 10px #1e9bff}
+.gear,.mic,.act{background:#000;border-color:#1e9bff;box-shadow:0 0 14px #1e9bff,inset 0 0 8px #1e9bff66}
+.mic svg{stroke:#8fd8ff}
+.wave i{box-shadow:0 0 8px #1e9bff}
 </style>
 </head>
 <body id="app">
@@ -452,21 +457,21 @@ function ring(x,r,col,w,a,b,dash,yaw,tilt){
     const X=x*Math.cos(yaw)+z*Math.sin(yaw),Z=z*Math.cos(yaw)-x*Math.sin(yaw),k=900/(900+Z);
     const px=(X*Math.cos(tilt)-y*Math.sin(tilt))*k,py=(X*Math.sin(tilt)+y*Math.cos(tilt))*k;
     i?c.lineTo(px,py):c.moveTo(px,py)}
-  c.strokeStyle=col;c.lineWidth=w;c.shadowColor=col;c.shadowBlur=18;c.stroke()}
+  c.strokeStyle=col;c.lineWidth=w;const a0=c.globalAlpha;c.globalAlpha=a0*.18;c.lineWidth=w+14;c.stroke();c.globalAlpha=a0;c.lineWidth=w;c.stroke()}
 let m=1;
 function draw(ms){
   const busy=txt.textContent==='Thinking…',t=calm?0:ms/1000*(busy?3:1),live=on||speaking;
   m+=((live?0:1)-m)*.07;
   const yaw=1.5708-m*(.9+Math.sin(t*.6)*.25),tl=-.38*m,p=live?1+Math.sin(ms/80)*.04:1;
   c.clearRect(0,0,900,900);c.save();c.translate(450,450);c.scale(p,p);
-  const R='#1e9bff',W='#e8f4ff';
+  const R='#1e9bff',W='#8fd8ff';
   [[-150,105,W,7,0,4.6],[-95,150,W,4,1,5.6],[0,135,R,18,0,6.29],[0,100,W,5,0,6.29],[45,215,R,5,2,7],[150,240,W,3,0,6.29],[150,205,W,12,0,6.29,[3,20]],[200,255,R,9,4,5.4]]
     .forEach((v,i)=>{const sp=t*(i%2?-.5:.35);ring(v[0]*m,v[1],v[2],v[3],v[4]+sp,v[5]+sp,v[6],yaw,tl)});
   c.setLineDash([]);
-  c.rotate(tl);c.fillStyle=R;c.shadowColor=R;c.globalAlpha=m;c.fillRect(-370,-3,740,6);
+  c.rotate(tl);c.fillStyle=R;c.globalAlpha=m;c.fillRect(-370,-3,740,6);
   c.globalAlpha=1-m;c.rotate(-tl);
   for(let i=0;i<4;i++){c.rotate(1.5708);c.fillStyle=W;c.fillRect(268,-14,26,5);c.fillRect(268,9,26,5)}
-  c.fillStyle='#fff';c.font='italic 600 72px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';c.shadowBlur=35;c.fillText('JARVIS',0,0);
+  c.fillStyle='#fff';c.font='italic 600 72px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';c.shadowBlur=0;c.fillText('JARVIS',0,0);
   c.restore();
   requestAnimationFrame(draw)
 }
@@ -482,7 +487,7 @@ setInterval(()=>{
   });
 },110);
 </script>
-  src="tools.js"></script>
+<script src="tools.js"></script>
   <script src="phrase.js"></script>
 </body>
 </html>
