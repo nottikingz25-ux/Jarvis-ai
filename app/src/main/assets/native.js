@@ -134,7 +134,7 @@ local=async function(raw){
     return JP.call(c.number)==='ok'?'Calling '+c.name+'.':'The dialer is open. Tap call.';
   }
   if(/^(?:lock)(?: (?:the|my))?(?: phone| screen)?$/i.test(s))return JP.lock()==='ok'?'Locking.':'Tap Activate, then ask me again.';
-  if(/^(?:(?:switch|turn|power|shut) (?:off|down)(?: (?:the|my))? phone|(?:switch|turn) (?:the |my )?phone off|power off|shut ?down)$/i.test(s))return JP.powerMenu()==='ok'?'Tap Power off.':'Turn on Jarvis in Accessibility, then ask me again.';
+  if(/^(?:(?:switch|turn|power|shut) (?:off|down)(?: (?:the|my))? phone|(?:switch|turn) (?:the |my )?phone off|power off|shut ?down)$/i.test(s))return 'I can’t switch off the phone. Hold the power button.';
   if(/^unlock/i.test(s))return 'Android does not let apps unlock your phone. Use your fingerprint or PIN.';
   if(/^(?:answer|pick up)(?: the)?(?: call| phone)?$/i.test(s)){r=JP.answer();return r==='ok'?'Answering.':r==='perm'?PERM:'I couldn’t answer it.'}
   if(/^(?:hang up|(?:end|decline|reject)(?: the)? call)$/i.test(s)){r=JP.hangUp();return r==='ok'?'Call ended.':r==='perm'?PERM:'I couldn’t end a call.'}
