@@ -89,3 +89,63 @@ local=async function(raw){
   return prev(raw);
 };
 })();
+(function(){
+if(!window.JP||window.__jpc)return;
+window.__jpc=1;
+var prev=local,draft=null;
+var PERM='I need that permission. Open Android settings, Apps, Jarvis, Permissions, and allow it.';
+function pick(who){
+  var d=who.replace(/[\s()-]/g,'');
+  if(/^\+?\d{3,}$/.test(d))return {name:who,number:d};
+  var r=JP.find(who);
+  if(r==='perm')return PERM;
+  var l=JSON.parse(r);
+  if(!l.length)return 'I couldn’t find '+who+' in your contacts.';
+  if(l.length>1)return 'I found several: '+l.slice(0,4).map(function(c){return c.name+' ending '+c.number.slice(-4)}).join(', ')+'. Say the full name or the number.';
+  return l[0];
+}
+local=async function(raw){
+  var s=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:hey |ok |okay )?jarvis[\s,.:!-]*/i,'').replace(/^(?:(?:can|could|will|would) you |please )+/i,'');
+  var m,c,r;
+  if(draft){
+    var d=draft;draft=null;
+    if(/^(?:yes|yeah|yep|send|send it|confirm)$/i.test(s)){
+      r=JP.sms(d.number,d.text);
+      return r==='ok'?'Sending it to '+d.name+'.':r==='perm'?PERM:'The message could not be sent.';
+    }
+    if(/^(?:no|cancel|stop|don'?t send(?: it)?)$/i.test(s))return 'Cancelled.';
+  }
+  if(m=s.match(/^(?:send (?:a )?(?:whats ?app(?: message)?|text|message) to|whats ?app|text|message)\s+(.+?)\s+(?:saying|that says|that|say)\s+(.+)$/i)){
+    c=pick(m[1]);
+    if(typeof c==='string')return c;
+    r=JP.whatsapp(c.number,m[2]);
+    return r==='ok'?'WhatsApp is opening for '+c.name+'. Tap send.':r==='code'?'Save that number with its country code, then try again.':'I couldn’t open WhatsApp.';
+  }
+  if(m=s.match(/^(?:send (?:an )?sms to|sms)\s+(.+?)\s+(?:saying|that says|that|say)\s+(.+)$/i)){
+    c=pick(m[1]);
+    if(typeof c==='string')return c;
+    draft={name:c.name,number:c.number,text:m[2]};
+    return 'To '+c.name+': '+m[2]+'. Tap the mic and say yes to send, or no to cancel.';
+  }
+  if(m=s.match(/^(?:call|phone|dial|ring)\s+(.+)$/i)){
+    c=pick(m[1]);
+    if(typeof c==='string')return c;
+    return JP.call(c.number)==='ok'?'Calling '+c.name+'.':'The dialer is open. Tap call.';
+  }
+  if(/^(?:answer|pick up)(?: the)?(?: call| phone)?$/i.test(s)){r=JP.answer();return r==='ok'?'Answering.':r==='perm'?PERM:'I couldn’t answer it.'}
+  if(/^(?:hang up|(?:end|decline|reject)(?: the)? call)$/i.test(s)){r=JP.hangUp();return r==='ok'?'Call ended.':r==='perm'?PERM:'I couldn’t end a call.'}
+  if(/\b(?:flash ?light|torch)\b/i.test(s)&&/\b(?:on|off)\b/i.test(s)){
+    var on=!/\boff\b/i.test(s);
+    r=JP.torch(on);
+    return r==='ok'?'Flashlight '+(on?'on.':'off.'):'I couldn’t control the flashlight.';
+  }
+  var v=null,p=0;
+  if(m=s.match(/volume (?:to|at) (\d{1,3})/i)){v='set';p=+m[1]}
+  else if(/^(?:mute|silence)(?: (?:the |my )?(?:phone|volume))?$/i.test(s))v='mute';
+  else if(/\b(?:max|full) volume\b|volume.*\bmax/i.test(s)){v='set';p=100}
+  else if(/volume up|(?:increase|raise|turn up).*volume|turn (?:it|the volume) up|^louder$/i.test(s))v='up';
+  else if(/volume down|(?:decrease|reduce|lower|turn down).*volume|turn (?:it|the volume) down|^quieter$/i.test(s))v='down';
+  if(v){r=JP.volume(v,p);return r<0?'I couldn’t change the volume.':'Volume is at '+r+' percent.'}
+  return prev(raw);
+};
+})();
