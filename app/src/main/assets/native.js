@@ -101,6 +101,7 @@ function pick(who){
   if(r==='perm')return PERM;
   var l=JSON.parse(r);
   if(!l.length)return 'I couldn’t find '+who+' in your contacts.';
+  if(l.length&&l[0].guess)return 'Did you mean '+l.slice(0,3).map(function(c){return c.name}).join(' or ')+'? Say the command again with that name.';
   if(l.length>1)return 'I found several: '+l.slice(0,4).map(function(c){return c.name+' ending '+c.number.slice(-4)}).join(', ')+'. Say the full name or the number.';
   return l[0];
 }
@@ -132,6 +133,9 @@ local=async function(raw){
     if(typeof c==='string')return c;
     return JP.call(c.number)==='ok'?'Calling '+c.name+'.':'The dialer is open. Tap call.';
   }
+  if(/^(?:lock)(?: (?:the|my))?(?: phone| screen)?$/i.test(s))return JP.lock()==='ok'?'Locking.':'Tap Activate, then ask me again.';
+  if(/^(?:(?:switch|turn|power|shut) (?:off|down)(?: (?:the|my))? phone|(?:switch|turn) (?:the |my )?phone off|power off|shut ?down)$/i.test(s))return JP.powerMenu()==='ok'?'Tap Power off.':'Turn on Jarvis in Accessibility, then ask me again.';
+  if(/^unlock/i.test(s))return 'Android does not let apps unlock your phone. Use your fingerprint or PIN.';
   if(/^(?:answer|pick up)(?: the)?(?: call| phone)?$/i.test(s)){r=JP.answer();return r==='ok'?'Answering.':r==='perm'?PERM:'I couldn’t answer it.'}
   if(/^(?:hang up|(?:end|decline|reject)(?: the)? call)$/i.test(s)){r=JP.hangUp();return r==='ok'?'Call ended.':r==='perm'?PERM:'I couldn’t end a call.'}
   if(/\b(?:flash ?light|torch)\b/i.test(s)&&/\b(?:on|off)\b/i.test(s)){
