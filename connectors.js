@@ -26,9 +26,21 @@ const DECL=[
  {name:'research',description:'Research a market, competitors or business topic on the web and show a report.',parameters:P({topic:str('Topic to research')},['topic'])}
 ];
 const viaLocal=async c=>{let r=null;try{r=await local(c)}catch(e){}return r||'FAILED: that action could not run.'};
+/* saved Jarvis contacts first, then the phone's own contacts */
+function lookup(who){
+  const n=findNum(who);if(n)return {name:who,number:n};
+  if(window.JP){
+    const r=JP.find(who);
+    if(r==='perm')return {err:'FAILED: contacts permission is off. Ask the user to allow Contacts for Jarvis.'};
+    const l=JSON.parse(r);
+    if(l.length===1&&!l[0].guess)return l[0];
+    if(l.length)return {err:'NOT_FOUND: ask which one they mean: '+l.slice(0,4).map(c=>c.name).join(', ')};
+  }
+  return {err:'NOT_FOUND: no contact matches '+who+'.'};
+}
 const T={
- call_contact:a=>{const n=findNum(a.who||'');if(!n)return 'NOT_FOUND: no saved number for '+a.who+'. Tell the user to say: save '+a.who+' followed by the number.';showAct('Call '+a.who,'tel:'+n);return 'A Call button is on screen. The call has NOT started until the user taps it.'},
- send_text:a=>{const n=findNum(a.to||'');if(!n)return 'NOT_FOUND: no saved number for '+a.to+'. Tell the user to say: save '+a.to+' followed by the number.';showAct('Text '+a.to,'sms:'+n+(a.message?'?body='+encodeURIComponent(a.message):''));return 'A Text button is on screen. The message has NOT been sent until the user taps it and sends it.'},
+ call_contact:a=>{const c=lookup(a.who||'');if(c.err)return c.err;showAct('Call '+c.name,'tel:'+c.number);return 'A Call button is on screen. The call has NOT started until the user taps it.'},
+ send_text:a=>{const c=lookup(a.to||'');if(c.err)return c.err;showAct('Text '+c.name,'sms:'+c.number+(a.message?'?body='+encodeURIComponent(a.message):''));return 'A Text button is on screen. The message has NOT been sent until the user taps it and sends it.'},
  open_app:a=>{const nm=a.name||'';
   if(!window.JN){const u=APPS[nm.toLowerCase()];if(u){showAct('Open '+nm,u);return 'An Open button is on screen for the website of '+nm+'.'}return 'FAILED: apps can only be opened inside the installed Jarvis Android app, not in the browser.'}
   if(typeof JN.openApp!=='function')return 'FAILED: this installed app is an old version. The user must install the newest Jarvis.apk.';
