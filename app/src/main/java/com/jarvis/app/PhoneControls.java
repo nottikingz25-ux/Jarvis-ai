@@ -89,22 +89,7 @@ public class PhoneControls {
         return "setup";
     }
 
-    @JavascriptInterface public String powerMenu() {
-        if (Power.me != null && Power.me.performGlobalAction(
-                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)) return "ok";
-        a.runOnUiThread(() -> a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        return "setup";
-    }
-
     public static class Admin extends android.app.admin.DeviceAdminReceiver { }
-
-    public static class Power extends android.accessibilityservice.AccessibilityService {
-        static Power me;
-        @Override protected void onServiceConnected() { me = this; }
-        @Override public boolean onUnbind(Intent i) { me = null; return false; }
-        @Override public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { }
-        @Override public void onInterrupt() { }
-    }
 
     @JavascriptInterface public String sms(String number, String text) {
         if (!has(Manifest.permission.SEND_SMS)) return "perm";
