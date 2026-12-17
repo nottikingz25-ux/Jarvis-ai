@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "JN");
         web.addJavascriptInterface(new WakeBridge(this), "JW");
+        web.addJavascriptInterface(new PhoneControls(this), "JP");
         nativeJs = readAsset("native.js");
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -114,6 +115,9 @@ public class MainActivity extends Activity {
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
                 Manifest.permission.CALL_PHONE,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.SEND_SMS,
+                Manifest.permission.ANSWER_PHONE_CALLS,
                 "android.permission.POST_NOTIFICATIONS"}, 1);
         CheckIn.schedule(this);
         readCheckIn(getIntent());
